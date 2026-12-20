@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="じゃんけんちゃん" />
+  <meta name="theme-color" content="#d8263b" />
+  <title>じゃんけんちゃん ★ レトロ筐体＆とうけいゲーム</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/images/janken-chan-normal.jpg" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- パーティクル演出用フルスクリーンCanvas -->
+  <canvas id="particle-canvas" class="particle-canvas" aria-hidden="true"></canvas>
+
+  <!-- 筐体全体ラッパー -->
+  <div id="cabinet" class="cabinet-shell">
+    <!-- 1. トップマーキー＆パトランプ＆メニュー -->
+    <header class="cabinet-marquee">
+      <div class="patrol-lamp patrol-left" id="patrol-left" aria-hidden="true">
+        <div class="patrol-dome"><div class="patrol-beam"></div></div>
+        <div class="patrol-base"></div>
+      </div>
+
+      <div class="marquee-center">
+        <div class="marquee-bulbs" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <h1 class="marquee-title">
+          <span class="title-star">★</span>
+          <span class="title-text">じゃんけんちゃん</span>
+          <span class="title-star">★</span>
+        </h1>
+        <div class="marquee-sub" id="mode-indicator-pill">
+          <span class="pill-dot"></span>
+          <span id="current-mode-label">ふつう（ばっちり公平）</span>
+        </div>
+      </div>
+
+      <div class="patrol-lamp patrol-right" id="patrol-right" aria-hidden="true">
+        <div class="patrol-dome"><div class="patrol-beam"></div></div>
+        <div class="patrol-base"></div>
+      </div>
+    </header>
+
+    <!-- クイックユーティリティバー -->
+    <nav class="utility-bar" aria-label="メニュー">
+      <button type="button" id="btn-open-stats" class="util-btn util-btn-stats">
+        <span class="util-icon">📊</span>
+        <span class="util-label">履歴・とうけい</span>
+        <span class="util-badge" id="history-count-badge">0</span>
+      </button>
+      <button type="button" id="btn-open-modes" class="util-btn util-btn-mode">
+        <span class="util-icon">🎛️</span>
+        <span class="util-label">クセ切替</span>
+      </button>
+      <button type="button" id="btn-toggle-voice" class="util-btn util-btn-sound active" aria-pressed="true">
+        <span class="util-icon" id="voice-icon">🗣️</span>
+        <span class="util-label" id="voice-label">セリフON</span>
+      </button>
+      <button type="button" id="btn-toggle-sfx" class="util-btn util-btn-sound active" aria-pressed="true">
+        <span class="util-icon" id="sfx-icon">🔊</span>
+        <span class="util-label" id="sfx-label">音ON</span>
+      </button>
+      <button type="button" id="btn-refill-coins" class="util-btn util-btn-coin" title="おこづかいメダル補充">
+        <span class="util-icon">🪙</span>
+        <span class="util-label">+20まい</span>
+      </button>
+    </nav>
+
+    <!-- 2. 7セグメントLED デジタル数字ステータスバー -->
+    <section class="digital-status-bar" aria-label="スコアとゲージ">
+      <div class="seg-card seg-credit">
+        <div class="seg-title">
+          <img src="./assets/images/janken-medal.jpg" alt="" class="mini-medal-icon" />
+          <span>メダル</span>
+        </div>
+        <div class="seg-value" id="credit-value">30</div>
+      </div>
+
+      <div class="seg-card seg-jackpot">
+        <div class="seg-title">🌟 JACKPOT</div>
+        <div class="seg-value seg-gold" id="jackpot-value">50</div>
+      </div>
+
+      <div class="seg-card seg-streak">
+        <div class="seg-title">🔥 れんしょう</div>
+        <div class="seg-value-row">
+          <span class="seg-value" id="streak-value">0</span>
+          <span class="multiplier-chip" id="streak-mult-chip">×1</span>
+        </div>
+      </div>
+
+      <div class="seg-card seg-fever">
+        <div class="seg-title">
+          <span id="fever-title-text">⚡ FEVER</span>
+          <span class="fever-pct" id="fever-pct-text">0%</span>
+        </div>
+        <div class="fever-bar-track">
+          <div class="fever-bar-fill" id="fever-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. メインゲーム盤面（横向き時は左右2カラム、縦向き時は上下） -->
+    <main class="cabinet-stage">
+      <!-- 左／上：12灯数字ルーレット ＋ 中央LEDドットマトリクス手 ＋ 勝敗ランプ -->
+      <section class="stage-arena-panel">
+        <!-- ワクワク数字予告バナー -->
+        <div class="chance-banner" id="chance-banner" aria-live="polite">
+          <span class="chance-text" id="chance-banner-text">✨ グー・チョキ・パーを おしてね！ ✨</span>
+        </div>
+
+        <!-- 円形12灯ルーレットリング ＋ 中央LED盤面 -->
+        <div class="roulette-wrapper">
+          <div class="roulette-ring" id="roulette-ring" aria-label="数字ルーレット">
+            <!-- JSで12個の数字ランプを円周配置 -->
+          </div>
+
+          <div class="led-center-bezel" id="led-center-bezel">
+            <div class="led-screen-header" id="led-screen-label">ジャンケン</div>
+            <div id="led-hand-display" class="led-hand-display"></div>
+            <div class="led-hand-name" id="led-hand-name">？</div>
+          </div>
+
+          <!-- 獲得数式ポップアップオーバーレイ -->
+          <div class="math-overlay hidden" id="math-overlay" aria-live="assertive">
+            <div class="math-formula" id="math-formula">7 × 2 =</div>
+            <div class="math-total" id="math-total">+14 まい！</div>
+          </div>
+        </div>
+
+        <!-- 本家オマージュ勝敗電飾ランプ3灯 -->
+        <div class="result-lamps" aria-live="polite">
+          <div class="result-lamp lamp-win" id="lamp-win">かち</div>
+          <div class="result-lamp lamp-draw" id="lamp-draw">あいこ</div>
+          <div class="result-lamp lamp-lose" id="lamp-lose">まけ</div>
+        </div>
+      </section>
+
+      <!-- 右／下：じゃんけんちゃんモニター＆吹き出し ＋ 大型アーケード操作パネル -->
+      <section class="stage-interact-panel">
+        <!-- じゃんけんちゃんキャラクター＆吹き出しカード -->
+        <div class="mascot-card" id="mascot-card">
+          <div class="mascot-frame" id="mascot-frame">
+            <img id="mascot-img" src="./assets/images/janken-chan-normal.jpg" alt="じゃんけんちゃん" class="mascot-img" />
+            <div class="mascot-badge" id="mascot-mood-badge">スタンバイ</div>
+          </div>
+          <div class="speech-box">
+            <div class="speech-bubble" id="speech-text">
+              こんにちは！わたしが「じゃんけんちゃん」だよ！ボタンをおして しょうぶしよう！
+            </div>
+            <div class="mini-match-strip" id="mini-match-strip">
+              <span class="mini-strip-label">きみの手: <strong id="last-player-hand">-</strong></span>
+              <span class="mini-strip-vs">VS</span>
+              <span class="mini-strip-label">ちゃん: <strong id="last-cpu-hand">-</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 操作デッキ：3色大型アーケードボタン / ダブルアップ選択切替 -->
+        <div class="control-deck">
+          <!-- 通常・ダブルアップ勝負ボタン群 -->
+          <div id="janken-buttons-panel" class="janken-buttons-panel">
+            <div class="deck-guide" id="deck-guide-text">1まい とうにゅう！ すきな手を タップしてね</div>
+            <div class="arcade-buttons-row">
+              <button type="button" class="arcade-btn btn-gu" data-hand="gu" aria-label="グーを出す">
+                <span class="arcade-btn-cap">
+                  <span class="btn-emoji">✊</span>
+                  <span class="btn-text">グー</span>
+                </span>
+              </button>
+              <button type="button" class="arcade-btn btn-choki" data-hand="choki" aria-label="チョキを出す">
+                <span class="arcade-btn-cap">
+                  <span class="btn-emoji">✌️</span>
+                  <span class="btn-text">チョキ</span>
+                </span>
+              </button>
+              <button type="button" class="arcade-btn btn-pa" data-hand="pa" aria-label="パーを出す">
+                <span class="arcade-btn-cap">
+                  <span class="btn-emoji">🖐️</span>
+                  <span class="btn-text">パー</span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ルーレット当選後：もらう vs ダブルアップ（×2倍）選択パネル -->
+          <div id="doubleup-choice-panel" class="doubleup-choice-panel hidden">
+            <div class="doubleup-info">
+              <div class="doubleup-pot">
+                いまのメダル <span class="pot-num" id="pot-current-num">10</span> まい
+                <span class="pot-arrow">▶</span>
+                勝てば <span class="pot-next-num" id="pot-next-num">20</span> まい！
+              </div>
+              <div class="doubleup-step-badge" id="doubleup-step-badge">ダブルアップ 1回目（最大5回）</div>
+            </div>
+            <div class="doubleup-actions">
+              <button type="button" id="btn-take-payout" class="action-big-btn btn-payout">
+                <span class="action-big-icon">💰</span>
+                <span class="action-big-title">もらう！</span>
+                <span class="action-big-sub" id="payout-btn-sub">+10まい かくとく</span>
+              </button>
+              <button type="button" id="btn-try-doubleup" class="action-big-btn btn-doubleup">
+                <span class="action-big-icon">🔥</span>
+                <span class="action-big-title">ダブルアップ！</span>
+                <span class="action-big-sub" id="doubleup-btn-sub">2ばい勝負に挑戦！</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       モーダル1：履歴・とうけい学習スタジオ
+  ========================================================== -->
+  <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title">
+    <div class="modal-sheet modal-sheet-wide">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2 id="stats-modal-title">📊 履歴と とうけいの勉強</h2>
+          <!-- かんたん / くわしく 学習レベル切替 -->
+          <div class="level-toggle" role="group" aria-label="学習レベル切替">
+            <button type="button" id="level-btn-easy" class="level-pill active">🌱 かんたん</button>
+            <button type="button" id="level-btn-detail" class="level-pill">🔬 くわしく</button>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" data-close-modal="modal-stats" aria-label="閉じる">✕</button>
+      </div>
+
+      <!-- 統計サブタブ -->
+      <div class="stats-tabs" role="tablist">
+        <button type="button" class="stats-tab active" data-stats-tab="overview">📊 グラフ＆勝率</button>
+        <button type="button" class="stats-tab" data-stats-tab="law">📈 だいすうの法則</button>
+        <button type="button" class="stats-tab" data-stats-tab="lab">🔍 クセ発見ラボ</button>
+        <button type="button" class="stats-tab" data-stats-tab="history">📜 しょうぶ履歴</button>
+      </div>
+
+      <!-- 統計コンテンツ領域（JSで動的にリッチ描画） -->
+      <div class="modal-body" id="stats-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル2：あいてのモード（公平 / クセあり）選択
+  ========================================================== -->
+  <div id="modal-modes" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modes-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modes-modal-title">🎛️ じゃんけんちゃんの 出し方モード</h2>
+        <button type="button" class="modal-close-btn" data-close-modal="modal-modes" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="mode-intro-text">
+          <strong>「公平ランダム」</strong>で大数の法則を学んだり、<strong>「クセありモード」</strong>で統計グラフから相手のクセを見ぬいて勝率アップを狙おう！
+        </p>
+        <div id="mode-cards-grid" class="mode-cards-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
